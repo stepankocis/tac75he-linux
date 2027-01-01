@@ -4,4 +4,5 @@ Name=Akko TAC75 HE
 Comment=Configure the keyboard
 Exec=@BIN@ gui
 Icon=input-keyboard
+StartupWMClass=tac75he.gui
 Categories=Settings;HardwareSettings;

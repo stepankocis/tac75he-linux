@@ -277,10 +277,13 @@ class Keyboard:
         data = self._pages([0xE5, 10, 1, 0], 3, 8)
         return [bytes(data[a * 128 + s] for a in range(4)) for s in range(SLOT_COUNT)]
 
-    def travel(self):
-        """Live depth in mm of every key."""
-        data = self._pages([0xE5, 254, 1, 0], 3, 3)
-        return {s: struct.unpack_from("<H", data, s * 2)[0] / self.scale for s in NAMES}
+    def travel(self, slots=NAMES):
+        """Live depth in mm of these keys. Only the pages holding them are read, at
+        about 2.5 ms each; unlike writes, reads need no pause beforehand."""
+        with self.io.lock():
+            pages = {n: self.io.query([0xE5, 254, 1, n], 0) for n in {s // 32 for s in slots}}
+        return {s: struct.unpack_from("<H", pages[s // 32], s % 32 * 2)[0] / self.scale
+                for s in slots}
 
     def counts(self, name, mm):
         low, high = LIMITS[name]

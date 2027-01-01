@@ -20,6 +20,8 @@ about 0.6 ms (board).
 - A write sent about 15 ms after a commit was silently lost in 2 of 3 tries; none of 6 were
   lost at 50 ms and above. A saved key assignment reads back after about 115 ms (board).
 - There is no write acknowledgement, so read back.
+- Reads need no pause before the request (board: 4668 replies to alternating requests, none
+  wrong). One page then takes about 2.5 ms: three transfers of 0.5 ms and the wait for the reply.
 
 ## Commands
 
@@ -54,6 +56,10 @@ up runs into the pictures (board: all five matched at a 384-byte stride from `0x
 four bytes: a key `00 00 key 00`, a combo `00 00 mod key` or `00 mod mod key`, `01` mouse, `02` system, `03` consumer usage, `08` profile, `09 mode n 0`
 macro (mode 0 play count, 1 toggle, 2 while held), `0A 01` Fn, `0D` lighting.
 
+An action of four zeros switches a key off. An `0A` write without the commit flag changes nothing
+that can be read back, so there is no temporary assignment: everything goes to permanent memory
+(board, tried on an unused slot).
+
 ## Switch columns
 
 Values belong to the active profile. Travel is u16 in 0.005 mm from firmware 5.00 (0.01 mm from
@@ -68,6 +74,9 @@ Values belong to the active profile. Travel is u16 in 0.005 mm from firmware 5.0
 | 4 | DKS start | | 251 | top dead zone, u8 |
 | 5 | mod-tap time / 10 ms, u8 | | 252 | switch type, u8 |
 | 6 | bottom dead zone | | 254 | live travel (get) |
+
+Every column is read in 64-byte pages. Live travel has 32 keys per page, so the keys of analog
+steering need only one or two of its three pages: WASD are on page 0, the arrows on page 2.
 
 Columns hold 126 keys. Slots 126 and 127 read as unrelated memory and must not be written.
 

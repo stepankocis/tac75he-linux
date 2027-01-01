@@ -1,12 +1,16 @@
 """Command line for the Akko TAC75 HE."""
 
 import argparse
+import contextlib
+import dataclasses
 import json
 import os
+import select
+import signal
 import sys
 import time
 
-from . import device, macros
+from . import device, macros, steer
 from .device import EFFECT_IDS, EFFECTS, MODE_NAMES, RAPID_TRIGGER, SWITCHES, Keyboard
 from .keys import NAMES, SLOTS, format_action, parse_action, parse_keys
 from .transport import DeviceError
@@ -38,7 +42,7 @@ def on_off(text):
 def cmd_info(kb, args):
     o, light = kb.options(), kb.light()
     print(f"Akko TAC75 HE   firmware {kb.firmware >> 8:x}.{kb.firmware & 255:02x}   {kb.io.path}")
-    print(f"profile         {kb.profile() + 1} of {device.PROFILES}")
+    print(f"profile         {kb.profile() + 1} of {device.PROFILES}{analog_note()}")
     print(f"polling rate    {kb.rate()} Hz")
     print(f"Fn layer        {o['fn_layer'] + 1}   system {o['system']}")
     print(f"options         anti-mistouch {'on' if o['anti_mistouch'] else 'off'}, "
@@ -54,10 +58,82 @@ def describe_light(light):
     return text + (f", {option}" if option else "")
 
 
+def analog_note():
+    return f", under {steer.NAME}" if steer.running() else ""
+
+
 def cmd_profile(kb, args):
+    if args.number == 3:
+        return drive(kb)
     if args.number:
-        kb.set_profile(args.number - 1)
-    print(f"profile {kb.profile() + 1}")
+        steer.leave()
+        if kb.profile() != args.number - 1:
+            kb.set_profile(args.number - 1)
+    print(f"profile {kb.profile() + 1}{analog_note()}")
+
+
+def cmd_steer(kb, args):
+    settings = steer.load()
+    changes = dict(steer.PRESETS.get(args.preset, {}))
+    changes |= {k: NAMES[one_key(v)] for k in steer.ROLES if (v := getattr(args, k))}
+    changes |= {k: v for k in (*steer.LIMITS, "mute") if (v := getattr(args, k)) is not None}
+    if changes:
+        settings = dataclasses.replace(settings, **changes)
+        steer.save(settings)
+    if changes and steer.running():
+        print(f"saved; {steer.NAME} uses it now")
+    elif not args.no_start:
+        return drive(kb)
+    print(f"keys      left {settings.left}, right {settings.right}, "
+          f"throttle {settings.throttle}, brake {settings.brake}; "
+          f"{'switched off' if settings.mute else 'still typing'} while it runs\n"
+          f"response  {settings.preset() or 'custom'}: dead zone {settings.dead_zone:g} mm, "
+          f"full at {settings.full:g} mm, curve {settings.curve:g}, "
+          f"smoothing {settings.smoothing:g} ms")
+
+
+def drive(kb):
+    """Run Profile 3 until Ctrl-C, or until another command leaves it."""
+    signals = [n for n in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+               if signal.getsignal(n) != signal.SIG_IGN]  # nohup ignores SIGHUP; keep that
+
+    def stop(*_):
+        for number in signals:  # a second one must not cut the cleanup short
+            signal.signal(number, signal.SIG_IGN)
+        sys.exit()
+
+    for number in signals:
+        signal.signal(number, stop)
+    if terminal := sys.stdout.isatty():
+        keys = "are switched off meanwhile" if steer.load().mute else "still type as well"
+        print(f"{steer.NAME} runs over profile {kb.profile() + 1}. The keys {keys}.\n"
+              "Ctrl-C leaves it.")
+    due = 0
+
+    def show(steering, throttle, brake):
+        """20 times a second. Never waits for a stopped terminal or a busy reader, because
+        the gamepad would freeze with it."""
+        nonlocal due
+        if time.monotonic() < due or not select.select([], [sys.stdout], [], 0)[1]:
+            return
+        due = time.monotonic() + .05
+        line = f"steering {steering:+.2f}  throttle {throttle:.2f}  brake {brake:.2f}"
+        os.write(sys.stdout.fileno(), (f"\r\x1b[K{line}" if terminal else line + "\n").encode())
+
+    try:
+        steer.run(kb, show)
+    except DeviceError as e:
+        if not (terminal and os.path.exists(steer.MUTED)):
+            raise  # in the GUI, the window looks after the keys
+        print(f"\n{e}\nThe keys are still switched off. Plug the keyboard in to get them back.")
+        while os.path.exists(steer.MUTED):
+            time.sleep(1)
+            with contextlib.suppress(DeviceError), Keyboard() as again:
+                steer.repair(again)
+        print("The keys work again.")
+    finally:
+        if terminal:
+            print()
 
 
 def cmd_rate(kb, args):
@@ -245,7 +321,7 @@ def cmd_calibrate(kb, args):
 
 
 def cmd_backup(kb, args):
-    data = json.dumps(kb.backup())
+    data = json.dumps(steer.backup(kb))
     with open(args.file, "x") as f:  # never overwrite an earlier backup
         f.write(data)
     print(f"saved to {args.file}")
@@ -287,8 +363,21 @@ def parser():
 
     add("info", cmd_info, "show the keyboard's state")
     add("gui", None, "open the graphical configurator")
-    add("profile", cmd_profile, "show or switch the profile",
-        arg("number", type=int, nargs="?", choices=(1, 2)))
+    add("profile", cmd_profile, "show or switch the profile; 3 is analog steering, see steer",
+        arg("number", type=int, nargs="?", choices=(1, 2, 3)))
+    add("steer", cmd_steer, "run Profile 3 (Analog): key depth drives a virtual gamepad. "
+        "Options are saved on this PC",
+        arg("--preset", choices=list(steer.PRESETS), help="sets the four values below"),
+        arg("--dead-zone", type=float, metavar="MM", help="ignored at the top of the travel, 0-1"),
+        arg("--full", type=float, metavar="MM", help="depth that counts as fully pressed, 1.2-3.5"),
+        arg("--curve", type=float, help="1 is linear, more is finer around the centre, 0.5-3"),
+        arg("--smoothing", type=float, metavar="MS", help="evens out jumps but adds delay, 0-200"),
+        arg("--left", metavar="KEY"), arg("--right", metavar="KEY"),
+        arg("--throttle", metavar="KEY"), arg("--brake", metavar="KEY"),
+        arg("--mute", action=flag, default=None,
+            help="switch the four keys off on the keyboard while it runs, for games that "
+                 "react to both the letters and the gamepad"),
+        arg("--no-start", action="store_true", help="only show or save the settings"))
     add("rate", cmd_rate, "show or set the polling rate",
         arg("hz", type=int, nargs="?", choices=list(device.RATES)))
     add("options", cmd_options, "show or set board options",
@@ -350,12 +439,13 @@ def main(argv=None):
     args = parser().parse_args(argv)
     if args.command == "gui":
         try:
-            from .gui import main as gui
-        except ImportError:
-            sys.exit("tac75he: the GUI needs PyQt6")
+            from .gtk_gui import main as gui
+        except (ImportError, ValueError) as e:  # gi raises ValueError for a missing library
+            sys.exit(f"tac75he: the GUI needs PyGObject, GTK 4 and libadwaita 1.5 or newer ({e})")
         return gui()
     try:
         with Keyboard() as kb:
+            steer.repair(kb)
             args.func(kb, args)
     except (DeviceError, ValueError, OSError, KeyError) as e:
         sys.exit(f"tac75he: {e}")

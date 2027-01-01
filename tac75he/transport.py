@@ -24,6 +24,10 @@ class DeviceError(Exception):
     """The keyboard is missing, inaccessible, or did not do what was asked."""
 
 
+class Busy(DeviceError):
+    """Another tac75he process kept the keyboard for longer than `patience`."""
+
+
 def _ioc(nr, size):  # _IOC(READ|WRITE, 'H', nr, size)
     return (3 << 30) | (size << 16) | (0x48 << 8) | nr
 
@@ -79,6 +83,7 @@ class Hidraw:
         except OSError as e:
             raise DeviceError(f"cannot open {path}: {e.strerror}") from None
         self._depth = 0
+        self.patience = None  # seconds to wait for other processes; None: as long as it takes
 
     def close(self):
         os.close(self.fd)
@@ -87,7 +92,7 @@ class Hidraw:
     def lock(self):
         """Keep other tac75he processes out: interleaved requests swap replies."""
         if self._depth == 0:
-            fcntl.flock(self.fd, fcntl.LOCK_EX)
+            self._take()
         self._depth += 1
         try:
             yield
@@ -95,6 +100,18 @@ class Hidraw:
             self._depth -= 1
             if self._depth == 0:
                 fcntl.flock(self.fd, fcntl.LOCK_UN)
+
+    def _take(self):
+        if self.patience is None:
+            return fcntl.flock(self.fd, fcntl.LOCK_EX)
+        end = time.monotonic() + self.patience
+        while True:
+            try:
+                return fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                if time.monotonic() > end:
+                    raise Busy("another tac75he process is using the keyboard") from None
+                time.sleep(.0002)
 
     def _ioctl(self, nr, buf):
         try:

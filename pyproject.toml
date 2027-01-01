@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 
 [project.optional-dependencies]
-gui = ["PyQt6"]
+gui = ["PyGObject>=3.48"]
 
 [project.scripts]
 tac75he = "tac75he.cli:main"
