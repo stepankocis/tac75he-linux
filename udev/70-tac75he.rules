@@ -1,0 +1,9 @@
+# Akko TAC75 HE (RongYuan RY5088, 3151:502d): let the logged-in user open the
+# configuration interface. Only interface 02 is opened up. Interfaces 00 and 01
+# carry keystrokes, so they stay root-only.
+# bInterfaceNumber and idVendor live on different parents, hence two steps.
+ACTION=="remove", GOTO="tac75he_end"
+SUBSYSTEM!="hidraw", GOTO="tac75he_end"
+ATTRS{bInterfaceNumber}=="02", ENV{.TAC75HE_IF}="1"
+ENV{.TAC75HE_IF}=="1", ATTRS{idVendor}=="3151", ATTRS{idProduct}=="502d", TAG+="uaccess"
+LABEL="tac75he_end"

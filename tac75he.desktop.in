@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Akko TAC75 HE
+Comment=Configure the keyboard
+Exec=@BIN@ gui
+Icon=input-keyboard
+Categories=Settings;HardwareSettings;
