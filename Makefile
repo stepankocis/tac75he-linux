@@ -26,4 +26,7 @@ uninstall:
 test:
 	python3 -m pytest -q
 
-.PHONY: install udev udev-gamepad uninstall test
+screenshots:
+	python3 tests/screenshots.py
+
+.PHONY: install udev udev-gamepad uninstall test screenshots

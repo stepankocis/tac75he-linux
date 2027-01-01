@@ -1,114 +1,153 @@
 # tac75he-linux
 
-Linux configurator for the **Akko TAC75 HE** keyboard: a command-line tool and a GUI that
-replace Akko's web driver and Akko Hub. Typing never needed a driver; this covers everything
-the vendor app configures.
+**Set up your Akko TAC75 HE keyboard on Linux.** A desktop app and a command-line tool that do
+the job of Akko's web driver and Akko Hub: actuation, rapid trigger, lighting, remapping, macros
+and more.
 
-- actuation, release, rapid trigger, dead zones and switch type per key
-- snap tap, mod-tap, toggle and dynamic keystroke (DKS)
-- key remapping on the base and Fn layers, macros
-- lighting effects and five per-key colour pictures
-- profiles, polling rate (up to 8 kHz), board options
-- live key depth, calibration, backup and restore
-- analog steering: a third profile that turns key depth into a gamepad's stick and triggers
+![The app: every key shows its actuation point, and WASD is set to 0.80 mm with rapid trigger](docs/images/switches.png)
 
-It does not update firmware.
+Typing works on Linux without this. You only need it to change the keyboard's settings, and they
+stay in the keyboard afterwards.
+
+[Install](#install) · [First steps](#first-steps) · [What it can do](#what-it-can-do) ·
+[Terminal](#from-the-terminal) · [Help](#something-is-wrong) · [Supported keyboards](#supported-keyboards)
 
 ## Install
 
+**1. Get what it needs**
+
+| Your system | Command |
+|---|---|
+| Arch, Manjaro, CachyOS | `sudo pacman -S --needed git make python-gobject libadwaita` |
+| Debian 13, Ubuntu 24.04 or newer | `sudo apt install git make python3-venv python3-gi gir1.2-adw-1` |
+| Fedora | `sudo dnf install git make python3-gobject libadwaita` |
+
+Elsewhere you need Python 3.11 or newer, and for the app PyGObject, GTK 4 and libadwaita 1.5 or
+newer.
+
+**2. Download and install**
+
 ```sh
-make udev       # once: lets your user open the configuration interface (asks for sudo)
-make install    # installs to ~/.local, with a menu entry
-make udev-gamepad   # only for analog steering, and only if Steam is not installed
+git clone https://github.com/stepankocis/tac75he-linux
+cd tac75he-linux
+make udev       # allows your user to change the keyboard's settings; asks for your password
+make install    # installs for your user only, in ~/.local
 ```
 
-Needs Python 3.11+ and, for the GUI, GTK 4 with libadwaita 1.5 or newer (`python-gobject
-libadwaita` on Arch, `python3-gi gir1.2-adw-1` on Debian, `python3-gobject libadwaita` on
-Fedora). The rule opens only the configuration interface, not the two that carry
-keystrokes. To run without installing: `python3 -m tac75he.cli`.
+**3. Open "Akko TAC75 HE"** from your application menu, or run `tac75he gui`.
 
-## Use
+To update, run `git pull` and `make install` again. To remove it, run `make uninstall`; the
+permission from `make udev` is the file `/etc/udev/rules.d/70-tac75he.rules`.
+
+## First steps
+
+1. **Make a backup.** On the **Keyboard** tab, press **Save…** next to *Back up*. You can go back
+   to it at any time.
+2. **Select keys** on the picture. Click one, drag over several, or use the buttons below it, such
+   as **WASD**.
+3. **Change something** on one of the tabs.
+4. **Press the blue button** on the right. Nothing is written to the keyboard before that, and
+   only what you changed is written.
+
+Good to know: the keyboard has two profiles, and key settings belong to the one selected at the
+top left. Turn on **Live key depth** to watch how far each key is pressed.
+
+## What it can do
+
+### Tune how keys respond
+
+On the **Switches** tab, set how far a key travels before it registers, for each key separately.
+**Rapid trigger** lets a key go the moment you start lifting it, instead of at a fixed point. The
+picture at the top of this page shows it.
+
+### Give keys extra behaviour
+
+![The Advanced keys tab: W is a dynamic keystroke, A and D are paired, Caps is a mod-tap key](docs/images/advanced.png)
+
+| Behaviour | What it does | Example |
+|---|---|---|
+| Snap tap | Of two keys, the one pressed last wins | A and D in shooters |
+| Mod-tap | One action when held, another when tapped | Caps: hold for Ctrl, tap for Esc |
+| Toggle | Press once to hold, again to release | Shift that stays down |
+| Dynamic keystroke (DKS) | Different actions along one press | W: lightly to walk, fully to run |
+
+### Light it up
+
+![The Lighting tab with a colour for every key](docs/images/lighting.png)
+
+Choose one of the built-in effects, or paint the keys yourself. The keyboard stores five pictures.
+
+### Remap keys and record macros
+
+![The Remap tab: Ins is volume up, Home is play, F5 runs a macro](docs/images/remap.png)
+
+A key can become another key, a shortcut such as `ctrl+shift+esc`, a media or mouse button, or one
+of 50 macros. The Fn layers can be changed too.
+
+### Steer with your keys
+
+![The Analog tab: W and D are partly pressed, and the virtual gamepad follows](docs/images/analog.png)
+
+**Profile 3 (Analog)** turns the keys into an Xbox 360 gamepad: the further you press A or D, the
+sharper you steer, and W and S become throttle and brake. It works while the app is open.
+
+Read [the analog guide](docs/analog.md) before you use it. It covers the one extra install step
+some systems need, keys that still type, and online games with anti-cheat.
+
+### And also
+
+Polling rate up to 8000 Hz, dead zones, switch type, swapping WASD with the arrows, ISO layout,
+backup and restore, and calibration.
+
+## From the terminal
+
+Everything works without the app too:
 
 ```sh
-tac75he backup before.json                  # do this first
-tac75he gui
-tac75he info
-tac75he show wasd
+tac75he backup before.json                 # do this first
+tac75he info                               # the keyboard's state
 tac75he tune wasd --press 0.8 --rt --rt-press 0.1 --rt-release 0.1
-tac75he tune all --press 1.5 --no-rt
-tac75he snap a d
-tac75he modtap caps lctrl esc --ms 180      # hold: Ctrl, tap: Esc
-tac75he dks w 0.5 w=3200                    # see tac75he dks --help
-tac75he plain caps,w                        # back to normal keys
 tac75he remap ins=volup del=ctrl+shift+esc
-tac75he remap p=play --fn 2
-tac75he macro 5 "text:hello wait:100 tap:enter"
-tac75he remap f12=macro:5
-tac75he light wave --rainbow --option down
-tac75he paint 1 wasd=ff0000 esc=00ff00
-tac75he monitor
-tac75he profile 3                           # analog steering, until Ctrl-C
+tac75he light wave --rainbow
 ```
 
-Switch settings, `remap` without `--fn`, and advanced keys apply to the active profile.
-`tac75he COMMAND --help` explains each command.
+See [all commands with examples](docs/commands.md), or run `tac75he --help`.
 
-### GUI
+## Something is wrong
 
-`tac75he gui` opens the GTK4 window. Select keys on the picture by clicking, Ctrl-clicking or
-dragging, or with the arrow keys, Space and Ctrl+A. The open tab decides what the keys show:
-actuation, advanced behaviour, remaps or backlight colours. Only settings you changed are
-written, so keys with different values can be edited together.
+| What you see | What to do |
+|---|---|
+| *No permission to open /dev/hidraw…* | Run `make udev` in the downloaded folder, then plug the keyboard in again |
+| *No TAC75 HE (RongYuan controller) found* | Check the cable, then [whether your board is supported](#supported-keyboards) |
+| *No permission to open /dev/uinput* | Run `make udev-gamepad` in the downloaded folder; only analog steering needs it |
+| *The GUI needs PyGObject, GTK 4 and libadwaita* | Install the packages from [step 1](#install) |
+| `tac75he: command not found` | Add `~/.local/bin` to your `PATH`, or run `~/.local/bin/tac75he` |
+| A setting made things worse | Restore your backup on the **Keyboard** tab, or run `tac75he restore before.json` |
+| W, A, S and D stopped typing after analog steering | Open the app once with the keyboard plugged in |
 
-Calibration and factory reset are command-line only.
+Anything else: [open an issue](https://github.com/stepankocis/tac75he-linux/issues) and include
+what `tac75he info` prints.
 
-### Analog steering: Profile 3 (Analog)
+## Supported keyboards
 
-Games see an Xbox 360 gamepad: how far A and D are pressed moves the left stick, W is the right
-trigger (throttle) and S the left one (brake). Select **Profile 3 (Analog)** at the top of the
-window, or run `tac75he profile 3`. Going back to profile 1 or 2, Ctrl-C, closing the window or
-unplugging the keyboard centres the gamepad and removes it.
+Only the **Akko TAC75 HE with the RongYuan controller**. To check, run `lsusb | grep 3151:502d`:
+it has to print a line. Other keyboards share that number, so the program also asks the keyboard
+for its model (2782) and refuses anything else.
 
-```sh
-tac75he steer --preset racing               # racing, direct, quick or smooth; then starts
-tac75he steer --dead-zone 0.3 --full 2.8 --curve 1.8 --smoothing 30
-tac75he steer --left left --right right --throttle up --brake down
-tac75he steer --mute                        # the four keys stop typing; --no-mute undoes it
-tac75he steer --no-start                    # show the settings, or save some without starting
-```
+It was developed on firmware 5.02. It never updates the firmware.
 
-The Analog tab has the same settings and shows the gamepad's position. They are stored on the
-PC in `~/.config/tac75he/steer.json`, and a running session picks up changes within a second.
-
-- The keyboard itself has only two profiles. This one is a program that reads the key depth
-  about 330 times a second, so it works **only while that program or the window is running**.
-- **The keys still type**, unless you turn on **Stop the keys typing** in the Analog tab or use
-  `--mute`. That is for games that react to both the letter and the stick, and can be switched
-  at any time. Without it nothing is written to the keyboard.
-- Stopping them empties the four keys in the active profile, in the keyboard's own memory, and
-  puts them back when you leave. If the PC crashes or the cable comes out first, they **stay
-  off until this program runs again** (any command, or the window). To type before that, switch
-  to the other profile on the keyboard; the Fn layer usually has profile 1 on Fn+F9 and
-  profile 2 on Fn+F10.
-- **Some anti-cheat systems object to virtual gamepads.** Check the rules of an online game
-  before using this in it.
-- It creates the gamepad through `/dev/uinput`. Steam's udev rule already allows that;
-  otherwise `make udev-gamepad` does. Either lets every program you run create input devices.
-- Changing keyboard settings or calibrating meanwhile centres the gamepad for that moment.
-
-## Supported hardware
-
-Device ID 2782 with the RongYuan controller (`3151:502d`), developed on firmware 5.02.
-Anything else is refused, because other keyboards share the USB ID but not the tables. Some
-TAC75 HE boards have a Beiying controller instead; those are not supported here. For them, or
-for other Akko and MonsGeek boards, see
+Some TAC75 HE boards have a Beiying controller and do not work with this. For those, and for other
+Akko and MonsGeek keyboards, look at
 [monsgeek-akko-linux](https://github.com/echtzeit-solutions/monsgeek-akko-linux) and
 [open-akko](https://github.com/kayzidev/open-akko).
 
 ## Development
 
-`make test` runs against a simulated keyboard, no hardware needed. The write packets are
-compared with ones recorded from the vendor driver's own code. The protocol is described in
-[docs/protocol.md](docs/protocol.md).
+`make test` runs the tests on a simulated keyboard, so no hardware is needed. What the program
+writes is compared with packets recorded from Akko's own driver. The protocol is described in
+[docs/protocol.md](docs/protocol.md). `make screenshots` redraws the pictures on this page, also
+with the simulated keyboard.
 
-Not affiliated with Akko.
+## License
+
+[MIT](LICENSE). This is an independent project, not affiliated with Akko. Use it at your own risk.
